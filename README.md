@@ -13,9 +13,22 @@ The reason is one missing line. If `enforcement` is not set, OpenShell uses `aud
 | enforce | GET | 200 | Yes | ALLOWED |
 | enforce | DELETE | 403 | No | DENIED |
 
-These come from a test of OpenShell's own request code, not from a full cluster. See [RESULTS.md](RESULTS.md).
+These results come from OpenShell's own request code, not from a Kubernetes cluster. The full output is in [RESULTS.md](RESULTS.md).
 
 `openshell policy lint` accepts the audit policy with no warning, so this repo adds a CI check.
+
+## What has been tested
+
+| Part | Status | How |
+|---|---|---|
+| Audit and enforce behaviour | Tested | Both policies were run through OpenShell v0.1.14 source code |
+| Policy files | Tested | `openshell policy lint` v0.1.14 accepts both |
+| CI check | Tested | It passes `enforce.yaml` and fails `audit.yaml` |
+| Test server | Tested | Run on its own, outside Kubernetes |
+| `setup.sh` and `test.sh` on Kubernetes | **Not tested yet** | Only checked for script errors |
+| `ROLLOUT.md` checklist | **Not tested yet** | Suggested steps, not yet tried on a real workload |
+
+The Kubernetes scripts may need small fixes. If something fails, please open an issue.
 
 ## What is inside
 
@@ -50,11 +63,6 @@ You need Docker, kind, kubectl, Helm and the [OpenShell CLI](https://github.com/
 
 `curl` plays the part of the AI agent, so the result is the same every time and no API key is needed. The setup allows unauthenticated access, so use it only on your own machine.
 
-## Related work
-
-- [OpenShell issue #4470](https://github.com/ai-openshell/openshell/issues/4470): deny rules are not enforced in audit mode
-- [Sorami's test of OpenShell v0.1.2](https://sorami.com.au/research/nvidia-openshell-agent-sandbox-test/), which reported the same audit behaviour
-- [nirmata/demo-openshell](https://github.com/nirmata/demo-openshell), which the cluster setup steps are based on
 
 ## License
 
