@@ -1,0 +1,82 @@
+diff --git a/crates/openshell-supervisor-network/src/l7/relay.rs b/crates/openshell-supervisor-network/src/l7/relay.rs
+index 5db3ec9..d67eb64 100644
+--- a/crates/openshell-supervisor-network/src/l7/relay.rs
++++ b/crates/openshell-supervisor-network/src/l7/relay.rs
+@@ -17333,4 +17333,77 @@ network_policies:
+             "a changed chain must not apply to the old connection"
+         );
+     }
++
++    #[tokio::test]
++    async fn talk_audit_vs_enforce_delete() {
++        for mode in ["audit", "enforce"] {
++            let data = std::fs::read_to_string(format!(
++                "{}/{mode}.yaml",
++                std::env::var("POLICY_DIR").expect("set POLICY_DIR")
++            ))
++            .unwrap();
++            for method in ["GET", "DELETE"] {
++                let engine = OpaEngine::from_strings(TEST_POLICY, &data).unwrap();
++                let host = "orders-api.demo.svc.cluster.local";
++                let input = NetworkInput {
++                    host: host.into(),
++                    port: 8080,
++                    binary_path: PathBuf::from("/usr/bin/curl"),
++                    binary_sha256: "unused".into(),
++                    ancestors: vec![],
++                    cmdline_paths: vec![],
++                };
++                let (ec, generation) =
++                    engine.query_endpoint_config_with_generation(&input).unwrap();
++                let config = crate::l7::parse_l7_config(&ec.unwrap()).unwrap();
++                let tunnel = engine.clone_engine_for_tunnel(generation).unwrap();
++                let ctx = L7EvalContext {
++                    host: host.into(),
++                    port: 8080,
++                    request_default_port: Some(8080),
++                    policy_name: "orders_api".into(),
++                    binary_path: "/usr/bin/curl".into(),
++                    ..Default::default()
++                };
++                let info = L7RequestInfo {
++                    action: method.into(),
++                    target: "/v1/orders/1".into(),
++                    query_params: std::collections::HashMap::new(),
++                    graphql: None,
++                    jsonrpc: None,
++                };
++                let decision = evaluate_l7_request(&tunnel, &ctx, &info).unwrap();
++                let word = match (decision.allowed, config.enforcement) {
++                    (true, _) => "allow",
++                    (false, EnforcementMode::Audit) => "audit",
++                    (false, EnforcementMode::Enforce) => "deny",
++                };
++                let event = build_l7_request_event(
++                    &ctx, method, "/v1/orders/1", word,
++                    crate::l7::request_rule(&decision, "l7"), &decision.reason, None, Some(&decision),
++                );
++                let (mut app, mut relay_client) = tokio::io::duplex(16384);
++                let (mut relay_upstream, mut upstream) = tokio::io::duplex(16384);
++                let task = tokio::spawn(async move {
++                    relay_with_inspection(&config, tunnel, &mut relay_client, &mut relay_upstream, &ctx).await
++                });
++                app.write_all(format!("{method} /v1/orders/1 HTTP/1.1\r\nHost: {host}:8080\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
++                let mut buf = [0u8; 4096];
++                let got = match tokio::time::timeout(std::time::Duration::from_secs(2), upstream.read(&mut buf)).await {
++                    Ok(Ok(n)) if n > 0 => String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string(),
++                    _ => String::new(),
++                };
++                if !got.is_empty() {
++                    upstream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
++                }
++                let mut r = [0u8; 4096];
++                let n = tokio::time::timeout(std::time::Duration::from_secs(2), app.read(&mut r)).await.unwrap().unwrap();
++                let resp = String::from_utf8_lossy(&r[..n]).lines().next().unwrap_or("").to_string();
++                println!("RESULT|{mode}|{method}|{resp}|{}|{}", if got.is_empty() { "NOT RECEIVED".into() } else { got }, event.format_shorthand());
++                println!("MESSAGE|{mode}|{method}|{}", serde_json::to_value(&event).unwrap()["message"]);
++                drop(app); drop(upstream);
++                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), task).await;
++            }
++        }
++    }
+ }

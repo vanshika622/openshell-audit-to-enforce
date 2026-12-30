@@ -1,0 +1,7 @@
+# Endpoints that may stay in audit mode for now. Each one needs an end date.
+# Example:
+# audit_exceptions:
+#   - endpoint: "orders_api/orders-api.demo.svc.cluster.local:8080"
+#     until: "2027-02-01"
+#     reason: "Collecting two weeks of audit logs"
+audit_exceptions: []

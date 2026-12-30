@@ -1,0 +1,23 @@
+name: Check OpenShell policies
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  enforcement:
+    runs-on: ubuntu-latest
+    env:
+      CONFTEST_VERSION: 0.63.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Conftest
+        run: |
+          curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar xz conftest
+          sudo mv conftest /usr/local/bin/
+      - name: The enforce policy must pass
+        run: conftest test policies/enforce.yaml --policy ci --data ci/exceptions.yaml
+      - name: The audit policy must fail
+        run: |
+          if conftest test policies/audit.yaml --policy ci --data ci/exceptions.yaml; then
+            echo "The check missed a rule that only logs." >&2
+            exit 1
+          fi

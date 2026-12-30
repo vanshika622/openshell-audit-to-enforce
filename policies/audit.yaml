@@ -1,0 +1,25 @@
+# The deny rule is here, but enforcement is not set. OpenShell uses audit: it logs only.
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+
+network_policies:
+  orders_api:
+    endpoints:
+      - host: orders-api.demo.svc.cluster.local
+        port: 8080
+        protocol: rest
+        rules:
+          - allow:
+              method: "*"
+              path: "/v1/**"
+        deny_rules:
+          - method: DELETE
+            path: "/v1/**"
+    binaries:
+      - path: /usr/bin/curl
